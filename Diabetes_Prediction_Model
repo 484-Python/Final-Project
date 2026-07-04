@@ -1,0 +1,110 @@
+import numpy as np
+import pandas as pd
+from sklearn.datasets import fetch_openml
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+import tensorflow as tf
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Dense
+from tensorflow.keras.layers import Input
+import matplotlib.pyplot as plt
+
+
+csv_path = 'Diabetes_Clean.csv' 
+try:
+    df = pd.read_csv(csv_path, on_bad_lines='skip')
+except FileNotFoundError:
+    print(f"Cannot find path: {csv_path}")
+    print("Please re-check file is in the same floder or make sure correct name")
+    import sys
+    sys.exit()
+
+print(f"Download completed: {df.shape[0]} row, {df.shape[1]} colunm")
+
+target_column = df.iloc[:, -1]
+target_numeric = pd.to_numeric(target_column, errors='coerce')
+
+df.iloc[:, -1] = target_numeric
+df = df.dropna()
+
+print(f"Data cleaning completed: {df.shape[0]} row")
+
+X = df.iloc[:, :-1]
+y = df.iloc[:, -1].astype(int) 
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+
+model = Sequential([
+    Input(shape=(X_train_scaled.shape[1],)),
+    Dense(12, activation='relu'),            
+    Dense(8, activation='relu'),
+    Dense(1, activation='sigmoid')
+])
+
+
+model.compile(
+    optimizer='adam',
+    loss='binary_crossentropy',
+    metrics=['accuracy']
+)
+
+
+print("\nTraining the model")
+history = model.fit(
+    X_train_scaled, 
+    y_train, 
+    epochs=100, 
+    batch_size=10, 
+    validation_split=0.1,
+    verbose=1
+)
+
+
+print("\nEvaluating the model on test data")
+loss, accuracy = model.evaluate(X_test_scaled, y_test, verbose=0)
+print(f"Test Loss: {loss:.4f}")
+print(f"Test Accuracy: {accuracy*100:.2f}%")
+
+
+print("\nMaking sample predictions")
+predictions = model.predict(X_test_scaled[:5])
+predicted_classes = (predictions > 0.5).astype(int)
+
+for i in range(5):
+    pred = "Diabetic" if predicted_classes[i][0] == 1 else "Non-Diabetic"
+    
+    actual = "Diabetic" if y_test.iloc[i] == 1 else "Non-Diabetic"
+    
+    print(f"Patient {i+1}: Risk: {predictions[i][0]*100:.2f}% -> Model Predicts: {pred} | Actual: {actual}")
+
+
+
+plt.figure(figsize=(14, 5))
+
+plt.subplot(1, 2, 1)
+plt.plot(history.history['loss'], label='Train Loss', color='red')
+plt.plot(history.history['val_loss'], label='Validation Loss', color='blue', linestyle='--')
+plt.title('Model Loss Over Epochs')
+plt.xlabel('Epochs')
+plt.ylabel('Loss')
+plt.legend()
+plt.grid(True)
+
+plt.subplot(1, 2, 2)
+plt.plot(history.history['accuracy'], label='Train Accuracy', color='green')
+plt.plot(history.history['val_accuracy'], label='Validation Accuracy', color='blue', linestyle='--')
+plt.title('Model Accuracy Over Epochs')
+plt.xlabel('Epochs')
+plt.ylabel('Accuracy')
+plt.legend()
+plt.grid(True)
+
+plt.tight_layout()
+plt.show()
+
+    
